@@ -1,0 +1,21 @@
+rules:
+- https:
+    hostnames: ["httpbin.org"]
+    effects:
+      replaceHeaders:
+      - header: Authorization
+        prefix: "Bearer "
+        credentialUri: ate-secret://k8s.io/default/bree-dev-secrets/httpbin-probe/token
+- https:
+    hostnames: ["api.anthropic.com"]
+    effects:
+      replaceHeaders:
+      - header: x-api-key
+        credentialUri: ate-secret://k8s.io/default/bree-dev-secrets/anthropic/api-key
+- https:
+    hostnames: ["api.openai.com"]
+    effects:
+      replaceHeaders:
+      - header: Authorization
+        prefix: "Bearer "
+        credentialUri: ate-secret://k8s.io/default/bree-dev-secrets/openai/api-key
