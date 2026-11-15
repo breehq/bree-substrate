@@ -12,6 +12,9 @@ rules:
       replaceHeaders:
       - header: x-api-key
         credentialUri: ate-secret://k8s.io/default/bree-dev-secrets/anthropic/api-key
+      - header: Authorization
+        prefix: "Bearer "
+        credentialUri: ate-secret://k8s.io/default/bree-dev-secrets/anthropic-oauth/token
 - https:
     hostnames: ["api.openai.com"]
     effects:

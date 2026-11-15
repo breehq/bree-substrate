@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Deploys the ballast benchmark to the local dev cluster: bench/deploy [microvm|gvisor]
+set -euo pipefail
+cd "$(dirname "$0")"
+CLASS="${1:-microvm}"
+CONTEXT="${KUBE_CONTEXT:-kind-bree-dev}"
+REGISTRY="${REGISTRY:-localhost:5001}"
+export CLASS MEMORY_BYTES="${MEMORY_BYTES:-6442450944}"
+k() { kubectl --context "$CONTEXT" "$@"; }
+ate() { kubectl ate --context "$CONTEXT" "$@" 2> >(grep -v '^Warning: no --token-file' >&2); }
+subst() { python3 -c 'import os,sys; sys.stdout.write(os.path.expandvars(sys.stdin.read()))'; }
+digest() { curl -fsSI -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+  "http://$REGISTRY/v2/$1/manifests/$2" | tr -d '\r' | awk -F': ' 'tolower($1)=="docker-content-digest"{print $2}'; }
+
+docker build -q -t "$REGISTRY/bree-ballast:dev" ballast >/dev/null
+docker push -q "$REGISTRY/bree-ballast:dev" >/dev/null
+export BALLAST_IMAGE="$REGISTRY/bree-ballast@$(digest bree-ballast dev)"
+export WORKER_IMAGE_MICROVM="$REGISTRY/ateworker-microvm@$(digest ateworker-microvm latest)"
+export WORKER_IMAGE_GVISOR="$REGISTRY/ateworker-gvisor@$(digest ateworker-gvisor latest)"
+d="${BALLAST_IMAGE##*sha256:}"
+export TEMPLATE_NAME="ballast-$CLASS-${d:0:8}-$((MEMORY_BYTES >> 20))m"
+
+subst < "workerpool-$CLASS.yaml" | k apply -f - >/dev/null
+ate get atespace bree-bench >/dev/null 2>&1 || ate create atespace bree-bench >/dev/null
+if ! ate get actor-template "$TEMPLATE_NAME" -a bree-bench >/dev/null 2>&1; then
+  subst < ballast-template.yaml | ate create actor-template -f - >/dev/null
+fi
+for _ in $(seq 1 150); do
+  tag="$(ate get actor-template "$TEMPLATE_NAME" -a bree-bench -o json | jq -r '.status.goldenSnapshotStatus.goldenTag.name // empty')"
+  [ -n "$tag" ] && break
+  sleep 2
+done
+[ -n "$tag" ] || { echo "golden snapshot not ready" >&2; exit 1; }
+echo "$TEMPLATE_NAME"

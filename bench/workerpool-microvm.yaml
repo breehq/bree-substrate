@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bree-bench
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: bench-microvm
+  namespace: bree-bench
+  labels:
+    workload: bree-bench-microvm
+spec:
+  replicas: 2
+  sandboxClasses:
+  - name: microvm
+    configRef:
+      name: microvm
+  workerImage: ${WORKER_IMAGE_MICROVM}
+  template:
+    resources:
+      limits:
+        cpu: "2"
+        memory: 7Gi
+      requests:
+        cpu: 500m
+        memory: 7Gi

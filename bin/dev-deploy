@@ -54,10 +54,20 @@ ate get atespace "$ATESPACE" >/dev/null 2>&1 || ate create atespace "$ATESPACE" 
 # Only explicitly named keys: never pick up ambient OPENAI_API_KEY / ANTHROPIC_API_KEY.
 say "dev secrets (invalid placeholders unless BREE_DEV_*_API_KEY is set)"
 k create namespace bree-dev-secrets --dry-run=client -o yaml | k apply -f - >/dev/null
-put_secret() { k -n bree-dev-secrets create secret generic "$1" --from-literal="$2=$3" --dry-run=client -o yaml | k apply -f - >/dev/null; }
-put_secret httpbin-probe token "injected-by-egress"
-if [ -n "${BREE_DEV_ANTHROPIC_API_KEY:-}" ] || ! k -n bree-dev-secrets get secret anthropic >/dev/null 2>&1; then put_secret anthropic api-key "${BREE_DEV_ANTHROPIC_API_KEY:-sk-ant-dev-invalid}"; fi
-if [ -n "${BREE_DEV_OPENAI_API_KEY:-}" ] || ! k -n bree-dev-secrets get secret openai >/dev/null 2>&1; then put_secret openai api-key "${BREE_DEV_OPENAI_API_KEY:-sk-dev-invalid}"; fi
+# Values travel on stdin so they never appear in a process listing.
+put_secret() { k -n bree-dev-secrets create secret generic "$1" --from-file="$2=/dev/stdin" --dry-run=client -o yaml | k apply -f - >/dev/null; }
+printf %s injected-by-egress | put_secret httpbin-probe token
+if [ -n "${BREE_DEV_ANTHROPIC_API_KEY:-}" ] || ! k -n bree-dev-secrets get secret anthropic >/dev/null 2>&1; then printf %s "${BREE_DEV_ANTHROPIC_API_KEY:-sk-ant-dev-invalid}" | put_secret anthropic api-key; fi
+# A Claude setup token (bin/dev secret claude-oauth-token in the home repo) takes precedence over an API key.
+OAUTH_FILE="${BREE_DEV_SECRETS_DIR:-../.dev/secrets}/claude-oauth-token"
+if [ -s "$OAUTH_FILE" ]; then
+  tr -d '[:space:]' < "$OAUTH_FILE" | put_secret anthropic-oauth token
+  export CLAUDE_CREDENTIAL_ENV=CLAUDE_CODE_OAUTH_TOKEN
+else
+  export CLAUDE_CREDENTIAL_ENV=ANTHROPIC_API_KEY
+fi
+say "Claude credential: $CLAUDE_CREDENTIAL_ENV (placeholder in the sandbox; injected at egress)"
+if [ -n "${BREE_DEV_OPENAI_API_KEY:-}" ] || ! k -n bree-dev-secrets get secret openai >/dev/null 2>&1; then printf %s "${BREE_DEV_OPENAI_API_KEY:-sk-dev-invalid}" | put_secret openai api-key; fi
 
 policy='policies:
 - atespace: bree-dev

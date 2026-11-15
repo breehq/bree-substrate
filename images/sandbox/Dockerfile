@@ -34,7 +34,6 @@ ENV HOME=/home/bree \
     GIT_SSL_CAINFO=/run/ate/trust-bundle.pem \
     SSL_CERT_FILE=/run/ate/trust-bundle.pem \
     CURL_CA_BUNDLE=/run/ate/trust-bundle.pem \
-    ANTHROPIC_API_KEY=placeholder \
     OPENAI_API_KEY=placeholder \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
     CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 \

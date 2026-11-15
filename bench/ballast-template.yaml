@@ -1,0 +1,26 @@
+metadata:
+  atespace: bree-bench
+  name: ${TEMPLATE_NAME}
+workerSelector:
+  matchLabels:
+    workload: bree-bench-${CLASS}
+containers:
+- name: ballast
+  image: ${BALLAST_IMAGE}
+  volumeMounts:
+  - name: data
+    mountPath: /data
+  wakeupProbe:
+    httpGet:
+      path: /healthz
+      port: 80
+    timeoutSeconds: 300
+volumes:
+- name: data
+  durableDir: {}
+resources:
+  limits:
+    cpuMillicores: 2000
+    memoryBytes: ${MEMORY_BYTES}
+snapshotConfig:
+  preferredFidelity: SNAPSHOT_FIDELITY_MEMORY

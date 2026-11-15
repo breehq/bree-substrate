@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs the size matrix for one template; appends JSON lines to bench/out/<template>.jsonl.
+#   bench/matrix <template> [reps]
+set -uo pipefail
+cd "$(dirname "$0")"
+TEMPLATE="$1" REPS="${2:-2}"
+mkdir -p out
+OUT="out/$TEMPLATE.jsonl"
+cases=(
+  "0 random 0 /data"
+  "512 random 0 /data"
+  "1024 random 0 /data"
+  "2048 random 0 /data"
+  "4096 random 0 /data"
+  "2048 text 0 /data"
+  "0 random 1024 /scratch"
+  "0 random 4096 /scratch"
+  "0 random 1024 /data"
+  "0 random 4096 /data"
+)
+for c in "${cases[@]}"; do
+  for path in local remote; do
+    echo "== $c $path" >&2
+    # shellcheck disable=SC2086
+    ./run "$TEMPLATE" $c "$REPS" "$path" >> "$OUT" || echo "{\"case\":\"$c\",\"path\":\"$path\",\"error\":true}" >> "$OUT"
+  done
+done
+echo "done: $OUT" >&2

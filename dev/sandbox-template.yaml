@@ -8,6 +8,8 @@ containers:
 - name: sandbox
   image: ${SANDBOX_IMAGE}
   env:
+  - name: ${CLAUDE_CREDENTIAL_ENV}
+    value: placeholder
   - name: BREE_CORE_PUBLIC_KEY
     value: |
 ${CORE_PUBLIC_KEY_INDENTED}
