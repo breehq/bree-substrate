@@ -23,6 +23,8 @@ for c in "${cases[@]}"; do
     echo "== $c $path" >&2
     # shellcheck disable=SC2086
     ./run "$TEMPLATE" $c "$REPS" "$path" >> "$OUT" || echo "{\"case\":\"$c\",\"path\":\"$path\",\"error\":true}" >> "$OUT"
+    left="$(kubectl-ate --context "${KUBE_CONTEXT:-kind-bree-dev}" --endpoint "${ATE_API:-localhost:18443}" get actors -a bree-bench 2>/dev/null | tail -n +2)"
+    [ -z "$left" ] || { echo "actors left behind; stopping:" >&2; echo "$left" >&2; exit 1; }
   done
 done
 echo "done: $OUT" >&2

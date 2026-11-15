@@ -5,6 +5,7 @@
 #   path: local (restore from the node's copy) | remote (revert first, so restore downloads from object storage)
 # Needs a port-forward to ate-system/svc/api on $ATE_API (default localhost:18443).
 set -euo pipefail
+trap 'echo "failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 TEMPLATE="$1" MEM_MB="$2" KIND="$3" FS_MB="$4" FS_DIR="$5" REPS="${6:-3}" RESTORE_PATH="${7:-local}"
 ATE="${ATE_BIN:-kubectl-ate} --context ${KUBE_CONTEXT:-kind-bree-dev} --endpoint ${ATE_API:-localhost:18443}"
 NODE="${KIND_NODE:-bree-dev-control-plane}"
@@ -22,7 +23,16 @@ ate create actor "$ACTOR" --template "bree-bench/$TEMPLATE" >/dev/null
 UID_="$(ate get actor "$ACTOR" -o json | jq -r '.metadata.uid')"
 $ATE proxy actor "$ACTOR" "$PORT:80" -a bree-bench >/dev/null 2>&1 &
 proxy=$!
-cleanup() { kill "$proxy" 2>/dev/null || true; ate delete actor "$ACTOR" >/dev/null 2>&1 || true; }
+# An actor mid-transition refuses deletion, and a leaked actor holds a worker and starves every later case.
+cleanup() {
+  kill "$proxy" 2>/dev/null || true
+  for _ in $(seq 1 60); do
+    ate delete actor "$ACTOR" >/dev/null 2>&1 || true
+    ate get actor "$ACTOR" >/dev/null 2>&1 || return 0
+    sleep 5
+  done
+  echo "LEAKED actor bree-bench/$ACTOR: delete it before running more cases" >&2
+}
 trap cleanup EXIT
 ready=""
 for _ in $(seq 1 240); do [ "$(curl -sf -m 5 "http://localhost:$PORT/ping" 2>/dev/null)" = pong ] && { ready=1; break; }; sleep 0.5; done
@@ -39,18 +49,21 @@ for rep in $(seq 1 "$REPS"); do
   state="$(ate get actor "$ACTOR" -o json | jq -r '.status.state // .state // "?"')"
   snap_bytes="$(docker exec "$NODE" sh -c "du -sk \$(find /var/lib/ate -maxdepth 4 -type d -path '*$UID_*' -name local-checkpoint 2>/dev/null) 2>/dev/null | awk '{s+=\$1} END {print s*1024}'")"
   [ "$RESTORE_PATH" = remote ] && ate revert actor "$ACTOR" >/dev/null
-  resume_ms=$(timed /ping)
+  # Explicit resume: the dev proxy cancels a router-triggered wake after 10 s.
+  r0=$(now); ate resume actor "$ACTOR" >/dev/null; r1=$(now)
+  resume_ms=$(( $(ms "$r0" "$r1") - $(ms "$b0" "$b1") ))
+  first_req_ms=$(timed /ping)
   v="$(get /verify)"
   ckpt="$(atelet_log 'Checkpoint timing breakdown')"; rst="$(atelet_log 'Restore timing breakdown')"
   jq -cn --arg template "$TEMPLATE" --argjson mem_mb "$MEM_MB" --arg kind "$KIND" --argjson fs_mb "$FS_MB" --arg fs_dir "$FS_DIR" \
     --arg path "$RESTORE_PATH" --argjson rep "$rep" --argjson load_ms "$load_ms" --argjson suspend_ms "$suspend_ms" --arg state "$state" \
-    --argjson snap_bytes "${snap_bytes:-0}" --argjson resume_ms "$resume_ms" --argjson v "$v" \
+    --argjson snap_bytes "${snap_bytes:-0}" --argjson resume_ms "$resume_ms" --argjson first_req_ms "$first_req_ms" --argjson v "$v" \
     --argjson ckpt "${ckpt:-null}" --argjson rst "${rst:-null}" '
     def p($o; $k): if $o == null then null else (($o["ate.actor.\($k)"] // null) | if . == null then null else (. * 1000 | round) end) end;
     {template:$template, mem_mb:$mem_mb, kind:$kind, fs_mb:$fs_mb, fs_dir:$fs_dir, path:$path, rep:$rep, load_ms:$load_ms,
      suspend_ms:$suspend_ms, state_after_suspend:$state, snapshot_mb:(($snap_bytes/1048576)|round),
      ckpt_worker_ms:p($ckpt; "checkpoint.duration.worker_checkpoint"), ckpt_persist_ms:p($ckpt; "checkpoint.duration.persist"),
-     resume_ms:$resume_ms, restore_kind:($rst["ate.snapshot.kind"] // null), restore_download_ms:p($rst; "restore.duration.download"),
+     resume_ms:$resume_ms, first_req_ms:$first_req_ms, restore_kind:($rst["ate.snapshot.kind"] // null), restore_download_ms:p($rst; "restore.duration.download"),
      restore_worker_ms:p($rst; "restore.duration.worker_restore"), restore_total_ms:p($rst; "restore.duration.total"),
      verify_ms:$v.total_ms, mem_read_ms:$v.mem_read_ms, ok:($v.mem_ok and ($v.bad_files|length==0))}'
 done
