@@ -6,17 +6,17 @@ metadata:
 apiVersion: ate.dev/v1
 kind: WorkerPool
 metadata:
-  name: bree-sandbox-microvm
+  name: bree-sandbox-${CLASS}
   namespace: bree-dev
   labels:
-    workload: bree-sandbox
+    workload: bree-sandbox-${CLASS}
 spec:
   replicas: 2
   sandboxClasses:
-  - name: microvm
+  - name: ${CLASS}
     configRef:
-      name: microvm
-  workerImage: ${WORKER_IMAGE_MICROVM}
+      name: ${CLASS_CONFIG}
+  workerImage: ${WORKER_IMAGE}
   template:
     resources:
       limits:

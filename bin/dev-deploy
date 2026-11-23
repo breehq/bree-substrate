@@ -7,6 +7,13 @@ cd "$(dirname "$0")/.."
 CONTEXT="${KUBE_CONTEXT:-kind-bree-dev}"
 REGISTRY="${REGISTRY:-localhost:5001}"
 ATESPACE=bree-dev
+CLASS="${1:-gvisor}"
+case "$CLASS" in
+  gvisor) CLASS_CONFIG=gvisor-default ;;
+  microvm) CLASS_CONFIG=microvm ;;
+  *) echo "usage: bin/dev-deploy [gvisor|microvm]" >&2; exit 2 ;;
+esac
+export CLASS CLASS_CONFIG
 k() { kubectl --context "$CONTEXT" "$@"; }
 ate() { kubectl ate --context "$CONTEXT" "$@" 2> >(grep -v '^Warning: no --token-file' >&2); }
 subst() { python3 -c 'import os,sys; sys.stdout.write(os.path.expandvars(sys.stdin.read()))'; }
@@ -40,12 +47,12 @@ say "build and push sandbox image"
 docker build -q -t "$REGISTRY/bree-sandbox:dev" images/sandbox >/dev/null
 docker push -q "$REGISTRY/bree-sandbox:dev" >/dev/null
 export SANDBOX_IMAGE="$REGISTRY/bree-sandbox@$(digest bree-sandbox dev)"
-export WORKER_IMAGE_MICROVM="$REGISTRY/ateworker-microvm@$(digest ateworker-microvm latest)"
+export WORKER_IMAGE="$REGISTRY/ateworker-$CLASS@$(digest "ateworker-$CLASS" latest)"
 d="${SANDBOX_IMAGE##*sha256:}"
-export TEMPLATE_NAME="sandbox-${d:0:12}"
+export TEMPLATE_NAME="sandbox-$CLASS-${d:0:12}"
 say "image $SANDBOX_IMAGE"
 
-say "worker pool"
+say "worker pool bree-sandbox-$CLASS"
 subst < dev/workerpool.yaml | k apply -f - >/dev/null
 
 say "atespace $ATESPACE"
@@ -67,6 +74,8 @@ else
   export CLAUDE_CREDENTIAL_ENV=ANTHROPIC_API_KEY
 fi
 say "Claude credential: $CLAUDE_CREDENTIAL_ENV (placeholder in the sandbox; injected at egress)"
+OPENAI_FILE="${BREE_DEV_SECRETS_DIR:-../.dev/secrets}/openai-api-key"
+if [ -z "${BREE_DEV_OPENAI_API_KEY:-}" ] && [ -s "$OPENAI_FILE" ]; then BREE_DEV_OPENAI_API_KEY="$(tr -d '[:space:]' < "$OPENAI_FILE")"; fi
 if [ -n "${BREE_DEV_OPENAI_API_KEY:-}" ] || ! k -n bree-dev-secrets get secret openai >/dev/null 2>&1; then printf %s "${BREE_DEV_OPENAI_API_KEY:-sk-dev-invalid}" | put_secret openai api-key; fi
 
 policy='policies:
