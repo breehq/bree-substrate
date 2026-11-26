@@ -46,6 +46,12 @@ docker build -q -t "$REGISTRY/bree-sandbox:dev" images/sandbox >/dev/null
 docker push -q "$REGISTRY/bree-sandbox:dev" >/dev/null
 export SANDBOX_IMAGE="$REGISTRY/bree-sandbox@$(digest bree-sandbox dev)"
 export WORKER_IMAGE="$REGISTRY/ateworker-$CLASS@$(digest "ateworker-$CLASS" latest)"
+say "build and push the agent layer"
+mkdir -p images/agent/.build && cp images/sandbox/.build/bree-runner.tgz images/agent/.build/
+docker build -q -t "$REGISTRY/bree-agent:dev" images/agent >/dev/null
+docker push -q "$REGISTRY/bree-agent:dev" >/dev/null
+echo "$REGISTRY/bree-agent@$(digest bree-agent dev)" > .dev-agent-layer
+
 say "worker pool bree-sandbox-$CLASS"
 subst < dev/workerpool.yaml | k apply -f - >/dev/null
 

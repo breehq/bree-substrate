@@ -1,3 +1,5 @@
 /images/sandbox/.build/
 /bench/out/
 /.dev-sandbox.json
+/images/agent/.build/
+/.dev-agent-layer

@@ -1,0 +1,23 @@
+model_provider = "bree"
+check_for_update_on_startup = false
+
+# A custom provider: the built-in one insists on WebSocket, which the egress gateway refuses.
+[model_providers.bree]
+name = "OpenAI via Bree egress"
+base_url = "https://api.openai.com/v1"
+env_key = "OPENAI_API_KEY"
+wire_api = "responses"
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+
+[otel]
+metrics_exporter = "none"
+
+[features]
+plugins = false
+apps = false
+remote_models = false
