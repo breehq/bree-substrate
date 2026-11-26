@@ -45,6 +45,7 @@ say "build and push sandbox image"
 docker build -q -t "$REGISTRY/bree-sandbox:dev" images/sandbox >/dev/null
 docker push -q "$REGISTRY/bree-sandbox:dev" >/dev/null
 export SANDBOX_IMAGE="$REGISTRY/bree-sandbox@$(digest bree-sandbox dev)"
+export WORKER_IMAGE="$REGISTRY/ateworker-$CLASS@$(digest "ateworker-$CLASS" latest)"
 say "worker pool bree-sandbox-$CLASS"
 subst < dev/workerpool.yaml | k apply -f - >/dev/null
 
