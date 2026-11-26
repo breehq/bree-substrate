@@ -1,6 +1,5 @@
-metadata:
-  atespace: bree-dev
-  name: ${TEMPLATE_NAME}
+# The sandbox spec: an actor template without its metadata. The core gives each
+# organization a copy in its own atespace, named after the spec's digest (ADR 0012).
 workerSelector:
   matchLabels:
     workload: bree-sandbox-${CLASS}
@@ -8,8 +7,6 @@ containers:
 - name: sandbox
   image: ${SANDBOX_IMAGE}
   env:
-  - name: ${CLAUDE_CREDENTIAL_ENV}
-    value: placeholder
   - name: BREE_CORE_PUBLIC_KEY
     value: |
 ${CORE_PUBLIC_KEY_INDENTED}

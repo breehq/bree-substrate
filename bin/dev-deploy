@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Builds the sandbox image and deploys it to the local dev cluster (the home repo's bin/dev up).
-# Idempotent. Needs docker, kubectl, kubectl-ate, node and python3.
+# Idempotent. Needs docker, kubectl, node, python3 and yq.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONTEXT="${KUBE_CONTEXT:-kind-bree-dev}"
 REGISTRY="${REGISTRY:-localhost:5001}"
-ATESPACE=bree-dev
 CLASS="${1:-gvisor}"
 case "$CLASS" in
   gvisor) CLASS_CONFIG=gvisor-default ;;
@@ -15,7 +14,6 @@ case "$CLASS" in
 esac
 export CLASS CLASS_CONFIG
 k() { kubectl --context "$CONTEXT" "$@"; }
-ate() { kubectl ate --context "$CONTEXT" "$@" 2> >(grep -v '^Warning: no --token-file' >&2); }
 subst() { python3 -c 'import os,sys; sys.stdout.write(os.path.expandvars(sys.stdin.read()))'; }
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 digest() { curl -fsSI -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
@@ -29,7 +27,7 @@ mkdir -p images/sandbox/.build
 tgz="$(cd "$RUNNER_DIR" && npm pack --silent --pack-destination "$OLDPWD/images/sandbox/.build" | tail -1)"
 mv -f "images/sandbox/.build/$tgz" images/sandbox/.build/bree-runner.tgz
 
-# The dev stand-in for the core's signing key. The public half goes into the template.
+# The dev stand-in for the core's signing key. The public half goes into the sandbox spec.
 KEYS="${BREE_DEV_KEYS_DIR:-../.dev/core-keys}"
 if [ ! -f "$KEYS/core.pub.pem" ]; then
   mkdir -p "$KEYS"
@@ -47,64 +45,10 @@ say "build and push sandbox image"
 docker build -q -t "$REGISTRY/bree-sandbox:dev" images/sandbox >/dev/null
 docker push -q "$REGISTRY/bree-sandbox:dev" >/dev/null
 export SANDBOX_IMAGE="$REGISTRY/bree-sandbox@$(digest bree-sandbox dev)"
-export WORKER_IMAGE="$REGISTRY/ateworker-$CLASS@$(digest "ateworker-$CLASS" latest)"
-d="${SANDBOX_IMAGE##*sha256:}"
-export TEMPLATE_NAME="sandbox-$CLASS-${d:0:12}"
-say "image $SANDBOX_IMAGE"
-
 say "worker pool bree-sandbox-$CLASS"
 subst < dev/workerpool.yaml | k apply -f - >/dev/null
 
-say "atespace $ATESPACE"
-ate get atespace "$ATESPACE" >/dev/null 2>&1 || ate create atespace "$ATESPACE" >/dev/null
-
-# Only explicitly named keys: never pick up ambient OPENAI_API_KEY / ANTHROPIC_API_KEY.
-say "dev secrets (invalid placeholders unless BREE_DEV_*_API_KEY is set)"
-k create namespace bree-dev-secrets --dry-run=client -o yaml | k apply -f - >/dev/null
-# Values travel on stdin so they never appear in a process listing.
-put_secret() { k -n bree-dev-secrets create secret generic "$1" --from-file="$2=/dev/stdin" --dry-run=client -o yaml | k apply -f - >/dev/null; }
-printf %s injected-by-egress | put_secret httpbin-probe token
-if [ -n "${BREE_DEV_ANTHROPIC_API_KEY:-}" ] || ! k -n bree-dev-secrets get secret anthropic >/dev/null 2>&1; then printf %s "${BREE_DEV_ANTHROPIC_API_KEY:-sk-ant-dev-invalid}" | put_secret anthropic api-key; fi
-# A Claude setup token (bin/dev secret claude-oauth-token in the home repo) takes precedence over an API key.
-OAUTH_FILE="${BREE_DEV_SECRETS_DIR:-../.dev/secrets}/claude-oauth-token"
-if [ -s "$OAUTH_FILE" ]; then
-  tr -d '[:space:]' < "$OAUTH_FILE" | put_secret anthropic-oauth token
-  export CLAUDE_CREDENTIAL_ENV=CLAUDE_CODE_OAUTH_TOKEN
-else
-  export CLAUDE_CREDENTIAL_ENV=ANTHROPIC_API_KEY
-fi
-say "Claude credential: $CLAUDE_CREDENTIAL_ENV (placeholder in the sandbox; injected at egress)"
-OPENAI_FILE="${BREE_DEV_SECRETS_DIR:-../.dev/secrets}/openai-api-key"
-if [ -z "${BREE_DEV_OPENAI_API_KEY:-}" ] && [ -s "$OPENAI_FILE" ]; then BREE_DEV_OPENAI_API_KEY="$(tr -d '[:space:]' < "$OPENAI_FILE")"; fi
-if [ -n "${BREE_DEV_OPENAI_API_KEY:-}" ] || ! k -n bree-dev-secrets get secret openai >/dev/null 2>&1; then printf %s "${BREE_DEV_OPENAI_API_KEY:-sk-dev-invalid}" | put_secret openai api-key; fi
-
-policy='policies:
-- atespace: bree-dev
-  allowedNamespaces:
-  - bree-dev-secrets
-'
-current="$(k -n ate-system get configmap k8s-credential-provider-namespace-policy -o jsonpath='{.data.namespace-policy\.yaml}' 2>/dev/null || true)"
-if [ "${current%$'\n'}" != "${policy%$'\n'}" ]; then
-  say "grant atespace $ATESPACE the bree-dev-secrets namespace (credential provider restart)"
-  k -n ate-system create configmap k8s-credential-provider-namespace-policy --from-literal=namespace-policy.yaml="$policy" --dry-run=client -o yaml | k apply -f - >/dev/null
-  k -n ate-system rollout restart deployment/k8s-credential-provider >/dev/null
-  k -n ate-system rollout status deployment/k8s-credential-provider >/dev/null
-fi
-
-say "actor template $TEMPLATE_NAME"
-if ! ate get actor-template "$TEMPLATE_NAME" -a "$ATESPACE" >/dev/null 2>&1; then
-  subst < dev/sandbox-template.yaml | ate create actor-template -f - >/dev/null
-fi
-tag=""
-for _ in $(seq 1 120); do
-  json="$(ate get actor-template "$TEMPLATE_NAME" -a "$ATESPACE" -o json)"
-  tag="$(jq -r '.status.goldenSnapshotStatus.goldenTag.name // empty' <<<"$json")"
-  [ -n "$tag" ] && break
-  if jq -e '[.. | strings | select(test("Crashed|Failed"))] | length > 0' <<<"$json" >/dev/null; then
-    jq '.status' <<<"$json" >&2; exit 1
-  fi
-  sleep 2
-done
-[ -n "$tag" ] || { echo "golden snapshot not ready after 240s" >&2; exit 1; }
-echo "$TEMPLATE_NAME" > .dev-template
-say "ready: template $ATESPACE/$TEMPLATE_NAME (golden tag $tag)"
+# The install's sandbox spec (ADR 0012). The core builds each organization's
+# actor template from it, in the organization's own atespace.
+subst < dev/sandbox-template.yaml | yq -o=json '.' > .dev-sandbox.json
+say "ready: sandbox spec .dev-sandbox.json (image $SANDBOX_IMAGE)"
