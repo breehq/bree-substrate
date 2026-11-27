@@ -4,10 +4,10 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl git jq less procps python3 ripgrep \
   && rm -rf /var/lib/apt/lists/*
 
-ARG CLAUDE_CODE_VERSION=2.1.325
-ARG CLAUDE_ACP_VERSION=0.107.0
-ARG CODEX_ACP_VERSION=2.6.0
-ARG CODEX_VERSION=0.166.0
+ARG CLAUDE_CODE_VERSION=2.1.332
+ARG CLAUDE_ACP_VERSION=0.113.0
+ARG CODEX_ACP_VERSION=2.12.1
+ARG CODEX_VERSION=0.172.0
 RUN npm install -g --omit=dev \
       "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
       "@agentclientprotocol/claude-agent-acp@${CLAUDE_ACP_VERSION}" \

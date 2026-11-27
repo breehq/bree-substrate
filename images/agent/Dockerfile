@@ -4,10 +4,10 @@
 # base (Debian, Ubuntu and the like) for this Node binary.
 FROM node:22-bookworm-slim AS build
 
-ARG CLAUDE_CODE_VERSION=2.1.325
-ARG CLAUDE_ACP_VERSION=0.107.0
-ARG CODEX_ACP_VERSION=2.6.0
-ARG CODEX_VERSION=0.166.0
+ARG CLAUDE_CODE_VERSION=2.1.332
+ARG CLAUDE_ACP_VERSION=0.113.0
+ARG CODEX_ACP_VERSION=2.12.1
+ARG CODEX_VERSION=0.172.0
 
 ENV npm_config_prefix=/opt/bree
 RUN mkdir -p /opt/bree/bin && cp /usr/local/bin/node /opt/bree/bin/node
