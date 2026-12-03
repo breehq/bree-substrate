@@ -58,3 +58,8 @@ bin/dev-deploy microvm   # microVMs, on nodes with KVM
 
 It needs the home repo's local cluster (`bin/dev up`), Docker, kubectl, Node,
 Python 3 and yq. Read [AGENTS.md](AGENTS.md) before changing anything.
+
+## License
+
+[PolyForm Shield 1.0.0](LICENSE.md): you may use, change and run Bree for
+any purpose except providing a product that competes with it.
