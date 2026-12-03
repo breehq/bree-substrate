@@ -17,4 +17,4 @@ Cloud foundations (clusters, accounts, DNS) belong in bree-infra, not here.
 
 ## Status
 
-No code yet.
+The agent layer (`images/agent`) and the generic sandbox (`images/sandbox`), a dev worker pool and sandbox spec for gVisor or microVMs (`bin/dev-deploy`), and the suspend/resume and model-turn benchmarks (`bench/`). Not yet: production worker pools and sandbox network policy.
