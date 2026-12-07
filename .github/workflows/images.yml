@@ -33,10 +33,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The runner both images carry, packed from bree-runner's main branch.
+      # The runner both images carry: bree-runner at the same tag, or its main branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: breehq/bree-runner
+          ref: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'main' }}
           path: .runner
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
