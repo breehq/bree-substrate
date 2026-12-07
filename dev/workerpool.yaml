@@ -11,7 +11,7 @@ metadata:
   labels:
     workload: bree-sandbox-${CLASS}
 spec:
-  replicas: 2
+  replicas: 4
   sandboxClasses:
   - name: ${CLASS}
     configRef:
