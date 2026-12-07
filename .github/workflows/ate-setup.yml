@@ -1,0 +1,55 @@
+name: ate-setup
+
+# Agent Substrate publishes images and kubectl-ate, but not its installer. Bree's
+# appliance runs that installer, so it's built here from Substrate's source at a
+# tag and published as the release ate-setup-<tag>, so installing needs no Go.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Agent Substrate's tag, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and publish ate-setup ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: agent-substrate/substrate
+          ref: ${{ inputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os=${target%/*} arch=${target#*/}
+            GOOS=$os GOARCH=$arch go build -trimpath -o "dist/ate-setup-$os-$arch" ./cmd/ate-setup
+          done
+          (cd dist && sha256sum -- * > checksums.txt)
+          cat dist/checksums.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/ate-setup-*
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "ate-setup-$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target main \
+            --title "ate-setup $VERSION" \
+            --notes "Agent Substrate's installer at $VERSION, built from https://github.com/agent-substrate/substrate/tree/$VERSION/cmd/ate-setup. Bree's appliance downloads it, checking checksums.txt."
