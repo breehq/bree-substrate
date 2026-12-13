@@ -16,7 +16,7 @@ export CLASS CLASS_CONFIG
 k() { kubectl --context "$CONTEXT" "$@"; }
 subst() { python3 -c 'import os,sys; sys.stdout.write(os.path.expandvars(sys.stdin.read()))'; }
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
-digest() { curl -fsSI -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+digest() { curl -fsSI ${REGISTRY_USER:+-u "$REGISTRY_USER:$REGISTRY_PASSWORD"} -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
   "http://$REGISTRY/v2/$1/manifests/$2" | tr -d '\r' | awk -F': ' 'tolower($1)=="docker-content-digest"{print $2}'; }
 
 say "pack bree-runner from ../runner"
