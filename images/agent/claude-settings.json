@@ -1,4 +1,7 @@
 {
   "cleanupPeriodDays": 3650,
-  "skipWebFetchPreflight": true
+  "skipWebFetchPreflight": true,
+  "env": {
+    "ENABLE_TOOL_SEARCH": "true"
+  }
 }
